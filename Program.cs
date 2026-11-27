@@ -5,6 +5,7 @@ using System.Threading;
 using ClinicApp;
 using ClinicApp.Comparators;
 using ClinicApp.Enums;
+using ClinicApp.Events;
 using ClinicApp.Interfaces;
 using ClinicApp.Managers;
 using ClinicApp.Models;
@@ -34,6 +35,8 @@ class Program
         doctorManager.Add(new Doctor("Petro", "Ivanenko", "AA-1001", "0504445566", Speciality.General, new WorkSchedule(8, 16)));
         doctorManager.Add(new Doctor("Maria", "Shevchenko", "AA-1002", "0507778899", Speciality.Surgery, new WorkSchedule(10, 18)));
         doctorManager.Add(new Doctor("Oleg", "Tkachenko", "AA-1003", "0631234321", Speciality.Cardiology, new WorkSchedule(12, 20)));
+
+        appointmentManager.AppointmentBooked += OnAppointmentBookedConsole;
 
         appointmentManager.Book(1, 1, DateTime.Now.AddDays(1));
         appointmentManager.Book(2, 2, DateTime.Now.AddDays(2), 45);
@@ -232,6 +235,9 @@ class Program
                     break;
 
                 case "0":
+                    clinic.Tracker.PrintSummary();
+                    clinic.Tracker.SaveSummary();
+
                     Console.Write("Зберегти сесію? (y/n): ");
                     string saveAnswer = Console.ReadLine();
 
@@ -305,7 +311,6 @@ class Program
                         Patient newPatient = new Patient(firstName, lastName, dob, phone, diag, blood);
                         manager.Add(newPatient);
                         Console.WriteLine("Added.");
-                        _logger.LogInfo("Додано пацієнта #" + newPatient.Id + ": " + newPatient.FullName);
                     }
                     catch (ArgumentOutOfRangeException e)
                     {
@@ -868,7 +873,7 @@ class Program
                             break;
                         }
 
-                        if (plan.Complete())
+                        if (manager.Complete(cid))
                             Console.WriteLine("План [" + cid + "] завершено.");
                         else
                             Console.WriteLine("Не вдалося завершити: поточний статус " + plan.Status + ".");
@@ -1002,6 +1007,12 @@ class Program
         }
     }
 
+    static void OnAppointmentBookedConsole(object sender, AppointmentEventArgs e)
+    {
+        Console.WriteLine("  [EVENT] Запис #" + e.AppointmentId + " створено: пацієнт #" + e.PatientId +
+            " → лікар #" + e.DoctorId + ", " + e.ScheduledAt.ToString("dd.MM.yyyy HH:mm"));
+    }
+
     static void MenuLine(string text)
     {
         Console.WriteLine("║" + text.PadRight(46) + "║");
@@ -1060,10 +1071,7 @@ class Program
                         }
 
                         if (billing.PayAppointment(aid))
-                        {
                             Console.WriteLine("Запис [" + aid + "] оплачено.");
-                            _logger.LogInfo("Запис #" + aid + " оплачено.");
-                        }
                         else
                             Console.WriteLine("Не вдалося оплатити: запис не знайдено, вже оплачено або скасовано.");
                         break;
@@ -1372,11 +1380,7 @@ class Program
                         string durStr = Console.ReadLine();
                         int dur = durStr.Length > 0 ? int.Parse(durStr) : 30;
 
-                        if (manager.Book(pid, did, dt, dur))
-                        {
-                            Appointment last = manager[manager.Count - 1];
-                            _logger.LogInfo("Запис #" + last.Id + " створено: пацієнт #" + pid + " → лікар #" + did);
-                        }
+                        manager.Book(pid, did, dt, dur);
                     }
                     catch (ArgumentOutOfRangeException e)
                     {
@@ -1404,10 +1408,7 @@ class Program
                         string reason = Console.ReadLine();
 
                         if (manager.Cancel(cancelId, reason))
-                        {
                             Console.WriteLine("Appointment [" + cancelId + "] cancelled.");
-                            _logger.LogInfo("Запис #" + cancelId + " скасовано. Причина: " + reason);
-                        }
                         else
                             Console.WriteLine("Not found or already final.");
                     }
@@ -1424,10 +1425,7 @@ class Program
                         int compId = int.Parse(Console.ReadLine());
 
                         if (manager.Complete(compId))
-                        {
                             Console.WriteLine("Appointment [" + compId + "] completed.");
-                            _logger.LogInfo("Запис #" + compId + " завершено.");
-                        }
                         else
                             Console.WriteLine("Not found or already final.");
                     }
@@ -1493,7 +1491,7 @@ class Program
                         Console.Write("Причина (Enter — без причини): ");
                         string why = Console.ReadLine() ?? "";
 
-                        int cancelled = AppointmentManager.CancelAll(manager.GetByPatient(cid), why);
+                        int cancelled = manager.CancelAll(manager.GetByPatient(cid), why);
                         Console.WriteLine("Скасовано записів: " + cancelled);
                         break;
                     }
