@@ -6,6 +6,7 @@ using ClinicApp;
 using ClinicApp.Comparators;
 using ClinicApp.Enums;
 using ClinicApp.Events;
+using ClinicApp.Extensions;
 using ClinicApp.Interfaces;
 using ClinicApp.Managers;
 using ClinicApp.Models;
@@ -172,6 +173,7 @@ class Program
             MenuLine("  9. Плани лікування — рефлексія, атрибути");
             MenuLine("  10. Файли         — лог, експорт");
             MenuLine("  11. Звіти         — групування, топ");
+            MenuLine("  12. Фільтри       — Func, Action, Pipeline");
             MenuLine("  0. Вийти");
             Console.WriteLine("╚" + new string('═', 46) + "╝");
             Console.Write("Оберіть розділ: ");
@@ -222,6 +224,10 @@ class Program
 
                 case "11":
                     ReportsMenu(clinic);
+                    break;
+
+                case "12":
+                    FunctionalMenu(clinic);
                     break;
 
                 case "0":
@@ -671,6 +677,145 @@ class Program
             list.Add(s);
 
         return list;
+    }
+
+    static void PrintAppointments(IEnumerable<Appointment> list)
+    {
+        int shown = 0;
+
+        foreach (Appointment a in list)
+        {
+            Console.WriteLine(a);
+            shown++;
+        }
+
+        if (shown == 0)
+            Console.WriteLine("Нічого не знайдено.");
+    }
+
+    static void FunctionalMenu(Clinic clinic)
+    {
+        bool inMenu = true;
+
+        while (inMenu)
+        {
+            Console.WriteLine();
+            Console.WriteLine("── Фільтри ─────────────────────");
+            Console.WriteLine("  1. Неоплачені прийоми і сума");
+            Console.WriteLine("  2. Майбутні записи дорожчі за N грн");
+            Console.WriteLine("  3. Повнолітні пацієнти");
+            Console.WriteLine("  4. Лікарі з хоч одним записом");
+            Console.WriteLine("  5. Термінові і майбутні");
+            Console.WriteLine("  6. Термінові або прострочені");
+            Console.WriteLine("  7. Дві дії над кожним записом");
+            Console.WriteLine("  8. Повний пайплайн: фільтр → дія");
+            Console.WriteLine("  0. Назад");
+            Console.Write("Оберіть: ");
+
+            string choice = Console.ReadLine();
+
+            switch (choice)
+            {
+                case "1":
+                    {
+                        IEnumerable<Appointment> unpaid = clinic.Appointments.GetAll().Unpaid();
+                        PrintAppointments(unpaid);
+                        Console.WriteLine("Загальна сума: " + unpaid.TotalCost().ToString("F2") + " грн");
+                        break;
+                    }
+
+                case "2":
+                    {
+                        Console.Write("Поріг, грн: ");
+                        if (!decimal.TryParse(Console.ReadLine(), out decimal limit))
+                        {
+                            Console.WriteLine("Помилка: некоректне число.");
+                            break;
+                        }
+
+                        PrintAppointments(clinic.Appointments.GetAll().Upcoming().CostAbove(limit));
+                        break;
+                    }
+
+                case "3":
+                    {
+                        int shown = 0;
+
+                        foreach (Patient p in clinic.Patients.GetAll().Adults())
+                        {
+                            Console.WriteLine(p.ShortInfo);
+                            shown++;
+                        }
+
+                        if (shown == 0)
+                            Console.WriteLine("Нічого не знайдено.");
+                        break;
+                    }
+
+                case "4":
+                    {
+                        int shown = 0;
+
+                        foreach (Doctor d in clinic.Doctors.GetAll().WithAppointments(clinic.Appointments.GetAll()))
+                        {
+                            Console.WriteLine(d.FullName);
+                            shown++;
+                        }
+
+                        if (shown == 0)
+                            Console.WriteLine("Нічого не знайдено.");
+                        break;
+                    }
+
+                case "5":
+                    {
+                        AppointmentFilter filter = new AppointmentFilter();
+                        filter.Add(a => a is UrgentAppointment).And(a => a.IsUpcoming);
+                        PrintAppointments(filter.Apply(clinic.Appointments.GetAll()));
+                        break;
+                    }
+
+                case "6":
+                    {
+                        AppointmentFilter filter = new AppointmentFilter();
+                        filter.Add(a => a is UrgentAppointment).Or(a => a.ScheduledAt < DateTime.Now && !a.IsCancelled && !a.IsPaid);
+                        PrintAppointments(filter.Apply(clinic.Appointments.GetAll()));
+                        break;
+                    }
+
+                case "7":
+                    {
+                        AppointmentProcessor processor = new AppointmentProcessor();
+                        processor.Combine(
+                            a => Console.WriteLine(a),
+                            a => clinic.Logger.LogInfo("Оброблено запис #" + a.Id));
+                        processor.Execute(clinic.Appointments.GetAll());
+                        break;
+                    }
+
+                case "8":
+                    {
+                        clinic.Pipeline.Reset();
+
+                        int count = clinic.Pipeline
+                            .Filter(a => !a.IsPaid)
+                            .Filter(a => a.IsUpcoming)
+                            .Then(a => Console.WriteLine(a))
+                            .Execute(clinic.Appointments.GetAll());
+
+                        Console.WriteLine("Оброблено: " + count + " записів.");
+                        break;
+                    }
+
+                case "0":
+                    inMenu = false;
+                    break;
+
+                default:
+                    Console.WriteLine("Wrong option.");
+                    break;
+            }
+        }
     }
 
     static void ReportsMenu(Clinic clinic)
