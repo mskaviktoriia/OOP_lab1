@@ -153,21 +153,6 @@ class Program
         Console.WriteLine("Через Appointment:       " + viaBase.GetDescription() + " | пріоритет " + viaBase.GetPriority());
         Console.WriteLine("Через UrgentAppointment: " + urgent.GetDescription() + " | пріоритет " + urgent.GetPriority());
 
-        // 1. Чому GetDescription() через змінну типу Appointment дає опис термінового прийому?
-        //    GetDescription() в Appointment оголошений як virtual, а в UrgentAppointment
-        //    перевизначений через override. Для таких методів реалізацію обирає CLR
-        //    під час виконання за типом ОБ'ЄКТА (UrgentAppointment), а не за типом змінної.
-        //
-        // 2. Чому GetPriority() через ту саму змінну повертає 3, хоча об'єкт — UrgentAppointment?
-        //    GetPriority() в Appointment не virtual, а в UrgentAppointment він лише прихований
-        //    через new. Приховування — не перевизначення: метод обирається ще під час компіляції
-        //    за типом ЗМІННОЇ. Змінна типу Appointment бачить метод батька, тому результат 3.
-        //
-        // 3. Що змінити, щоб GetPriority() теж працював поліморфно?
-        //    В Appointment: public virtual int GetPriority().
-        //    В UrgentAppointment: public override int GetPriority() замість public new int GetPriority().
-        //    Тоді обидві змінні повернуть 1.
-
         bool running = true;
 
         while (running)
@@ -186,6 +171,7 @@ class Program
             MenuLine("  8. Аналітика      — лікарі, пацієнти");
             MenuLine("  9. Плани лікування — рефлексія, атрибути");
             MenuLine("  10. Файли         — лог, експорт");
+            MenuLine("  11. Звіти         — групування, топ");
             MenuLine("  0. Вийти");
             Console.WriteLine("╚" + new string('═', 46) + "╝");
             Console.Write("Оберіть розділ: ");
@@ -232,6 +218,10 @@ class Program
 
                 case "10":
                     FilesMenu(clinic);
+                    break;
+
+                case "11":
+                    ReportsMenu(clinic);
                     break;
 
                 case "0":
@@ -681,6 +671,114 @@ class Program
             list.Add(s);
 
         return list;
+    }
+
+    static void ReportsMenu(Clinic clinic)
+    {
+        bool inMenu = true;
+
+        while (inMenu)
+        {
+            Console.WriteLine();
+            Console.WriteLine("── Звіти ───────────────────────");
+            Console.WriteLine("  1. Спеціальності");
+            Console.WriteLine("  2. Найзавантаженіший лікар");
+            Console.WriteLine("  3. Пацієнти з кількома візитами");
+            Console.WriteLine("  4. Топ-3 лікарів за виручкою");
+            Console.WriteLine("  5. Чи є термінові записи");
+            Console.WriteLine("  6. Активні спеціальності");
+            Console.WriteLine("  7. Виручка по місяцях");
+            Console.WriteLine("  0. Назад");
+            Console.Write("Оберіть: ");
+
+            string choice = Console.ReadLine();
+
+            switch (choice)
+            {
+                case "1":
+                    {
+                        foreach (SpecialityReport r in clinic.Reports.GetSpecialityStats())
+                            Console.WriteLine(r);
+                        break;
+                    }
+
+                case "2":
+                    {
+                        string name = clinic.Reports.FindBusiestDoctorName();
+
+                        if (name == null)
+                            Console.WriteLine("Немає лікарів.");
+                        else
+                            Console.WriteLine("Найзавантаженіший лікар: " + name);
+                        break;
+                    }
+
+                case "3":
+                    {
+                        Console.Write("Мінімальна кількість візитів: ");
+                        if (!int.TryParse(Console.ReadLine(), out int minVisits))
+                        {
+                            Console.WriteLine("Помилка: некоректне число.");
+                            break;
+                        }
+
+                        int shown = 0;
+
+                        foreach (string name in clinic.Reports.GetPatientsWithMultipleVisits(minVisits))
+                        {
+                            Console.WriteLine("  " + name);
+                            shown++;
+                        }
+
+                        if (shown == 0)
+                            Console.WriteLine("Таких пацієнтів немає.");
+                        break;
+                    }
+
+                case "4":
+                    {
+                        int number = 1;
+
+                        foreach (DoctorStats s in clinic.Reports.GetTopEarners(3))
+                        {
+                            Console.WriteLine("  " + number + ". " + s.FullName + " — " + s.TotalRevenue.ToString("F2") + " грн");
+                            number++;
+                        }
+                        break;
+                    }
+
+                case "5":
+                    {
+                        if (clinic.Reports.HasAnyUrgentAppointments())
+                            Console.WriteLine("Так");
+                        else
+                            Console.WriteLine("Ні");
+                        break;
+                    }
+
+                case "6":
+                    {
+                        foreach (Speciality s in clinic.Reports.GetActiveSpecialities())
+                            Console.WriteLine("  " + ClinicFormatter.FormatSpeciality(s));
+                        break;
+                    }
+
+                case "7":
+                    {
+                        foreach (var m in clinic.Reports.GetMonthlyRevenue())
+                            Console.WriteLine(m.Year + "/" + m.Month.ToString("D2") + " — " + m.Total.ToString("F2") + " грн");
+                        break;
+                    }
+
+                case "0":
+                    inMenu = false;
+                    break;
+
+                default:
+                    Console.WriteLine("Wrong option.");
+                    break;
+            }
+        }
     }
 
     static void AnalyticsMenu(Clinic clinic)
